@@ -1,12 +1,14 @@
 # 🐾 Desktop-Katze
 
-Eine kleine Pixel-Katze, die auf deinem Windows-Desktop lebt. Sie läuft über die Taskleiste, springt auf Fenster, klettert an Fensterkanten hoch, lugt hinter Fenstern hervor, lässt sich streicheln, hochheben und füttern, schaut beim Zocken zu und freut sich über Kills und Siege.
+Eine kleine Pixel-Katze, die auf deinem Windows-Desktop lebt. Sie erkennt Kästen, Bilder und Leisten auf dem Bildschirm und springt zwischen ihnen herum, schaut über Kanten, sitzt auf der Taskleiste (und erschrickt, wenn die sie hochschiebt), klettert an Fenstern hoch, lugt hinter Fenstern hervor, krallt sich oben fest, wenn man sie hochwirft, lässt sich streicheln und füttern, schaut beim Zocken zu und freut sich über Kills und Siege.
+
+**Updates kommen automatisch** – die alte Version wird dabei ersetzt.
 
 ![Fellfarben](previews/1_fellfarben.png)
 
 ## ⬇️ Herunterladen & installieren (Windows 10/11)
 
-1. **[Desktop-Katze herunterladen](../../raw/main/download/Desktop-Katze-Setup.exe)** (105 MB)
+1. **[Desktop-Katze herunterladen](../../raw/main/download/Desktop-Katze-Setup.exe)** (105 MB, Version 1.1.0)
 2. Die heruntergeladene Datei **Desktop-Katze-Setup.exe** doppelklicken.
    Fragt der Browser, ob du die Datei behalten willst, klicke auf **„Behalten“**.
 3. Erscheint **„Der Computer wurde durch Windows geschützt“**, klicke auf **„Weitere Informationen“** und dann auf **„Trotzdem ausführen“**.

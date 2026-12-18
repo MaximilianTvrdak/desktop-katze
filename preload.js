@@ -1,9 +1,9 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 
-const IN = ['cursor', 'idle', 'sys', 'clip', 'download', 'cpu', 'windows', 'input', 'layout', 'settings', 'command'];
+const IN = ['cursor', 'idle', 'sys', 'clip', 'download', 'cpu', 'windows', 'input', 'layout', 'settings', 'command', 'taskbar'];
 const OUT = ['interactive', 'menu', 'open-settings', 'show-item', 'quit', 'test-event', 'command'];
-const INVOKE = ['settings-get', 'settings-set', 'displays', 'layout-get'];
+const INVOKE = ['settings-get', 'settings-set', 'displays', 'layout-get', 'app-version', 'check-update', 'taskbar-get'];
 
 contextBridge.exposeInMainWorld('katze', {
   on(ch, cb) { if (IN.includes(ch)) ipcRenderer.on(ch, (_e, d) => cb(d)); },

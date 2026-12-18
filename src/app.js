@@ -9,9 +9,9 @@
   // ------------------------------------------------------------------ Brücke
   const api = window.katze || { on() {}, send() {}, invoke: () => Promise.resolve(null) };
   const DEFAULTS = {
-    skin: 'ginger', name: 'Mimi', size: 1.5, activity: 'normal', bubbles: false, sounds: false,
+    skin: 'ginger', name: 'Mimi', size: 1.5, activity: 'normal', bubbles: true, sounds: false,
     look: { hat: 'auto', face: 'keine', neck: 'keins' },
-    features: { windows: true, game: true, vision: true, input: true, downloads: true, clipboard: true, breaks: true, hideFullscreen: false }
+    features: { desktopVision: true, windows: true, game: true, vision: true, input: true, downloads: true, clipboard: true, breaks: true, hideFullscreen: false }
   };
   let SET = JSON.parse(JSON.stringify(DEFAULTS));
   G.SETTINGS = SET;
@@ -144,6 +144,65 @@
     const ws = world.windowPlatforms();
     return ws.length ? pick(ws) : null;
   }
+  // Sitzplätze in der Nähe (Fensterkanten, erkannte Elemente), nach Entfernung sortiert
+  function perchesNear(maxDist) {
+    const cur = cat.platform();
+    const cx = cat.x, cy = cat.y;
+    return world.perches().filter(p => !cur || p.id !== cur.id).map(p => {
+      const px = clamp(cx, p.x1, p.x2);
+      return { p, d: Math.hypot(px - cx, (p.y - cy) * 1.3) };
+    }).filter(o => o.d < (maxDist || 1e9)).sort((a, b) => a.d - b.d).map(o => o.p);
+  }
+  // von Element zu Element hüpfen
+  function hopTour(n) {
+    // erst nahe Ziele, sonst auch weit entfernte (großer Sprung vom Boden)
+    let near = perchesNear(650);
+    if (!near.length) near = perchesNear(1e9).slice(0, 4);
+    if (!near.length) return cat.idle('sit');
+    const target = near[Math.floor(Math.random() * Math.min(4, near.length))];
+    const tx = rnd(target.x1 + 18, target.x2 - 18);
+    const ok = cat.goTo(target.id, tx, () => {
+      if (n > 1 && Math.random() < 0.85) { cat.set('sit', { dur: rnd(0.6, 1.6) }); cat.onDone = () => hopTour(n - 1); }
+      else { cat.idle(pick(['sit', 'loaf', 'groom', 'sit'])); if (Math.random() < 0.35) say(pick(['Hopp!', 'Gelandet!', 'Schöne Aussicht!', 'Ich bin oben!'])); }
+    }, Math.random() < 0.3);
+    if (!ok) cat.idle('sit');
+  }
+  // an die Kante gehen und hinunterschauen
+  function peekOver() {
+    const p = cat.platform();
+    if (!p || p.kind === 'floor') return cat.idle('sit');
+    const right = (p.x2 - cat.x) < (cat.x - p.x1);
+    const ex = right ? p.x2 - 12 : p.x1 + 12;
+    cat.goTo(p.id, ex, () => {
+      cat.dir = right ? 1 : -1;
+      cat.set('crouch', { dur: rnd(1.4, 2.4), wiggle: Math.random() < 0.5 });
+      if (Math.random() < 0.5) say(pick(['Was ist da unten?', 'Ganz schön hoch …', 'Soll ich springen?']));
+      cat.onDone = () => {
+        if (Math.random() < 0.55) {
+          const below = world.surfaceBelow(clamp(ex + cat.dir * 70, 10, world.W - 10), p.y + 2, p.y + 2);
+          cat.prepareJump(below.id, clamp(ex + cat.dir * 70, below.x1 + 14, below.x2 - 14));
+        } else { cat.dir = -cat.dir; cat.idle('sit', rnd(3, 6)); }
+      };
+    });
+  }
+  // kleine Spiel- und Idle-Animationen
+  function spinChase() { cat.set('spin', { dur: rnd(1.2, 2), k: 0 }); cat.onDone = () => { emit(Math.random() < 0.5 ? 'quest' : 'spark', 1); cat.idle('sit', rnd(2, 4)); if (Math.random() < 0.4) say(pick(['Mir ist schwindelig …', 'Fast hätte ich ihn!', 'Mein Schwanz ist schneller als ich!'])); }; }
+  function lookAround(k) {
+    cat.set('sit', { dur: rnd(0.9, 1.6), tail: false });
+    cat.onDone = () => { cat.dir = -cat.dir; if ((k || 0) < 3) lookAround((k || 0) + 1); else cat.idle('sit', 2); };
+  }
+  function rollOver() { cat.set('belly', { dur: rnd(2.5, 4) }); emit('heart', 1, { scale: 0.5 }); cat.onDone = () => cat.idle(pick(['loaf', 'groom'])); }
+  function pounceNothing() {
+    const p = cat.platform() || world.floor;
+    cat.set('crouch', { dur: rnd(0.8, 1.4), wiggle: true });
+    cat.onDone = () => cat.prepareJump(p.id, clamp(cat.x + cat.dir * rnd(40, 90), p.x1 + 12, p.x2 - 12), true);
+  }
+  function watchCursor() {
+    cat.dir = cursor.x > cat.x ? 1 : -1;
+    cat.set('sit', { dur: rnd(3, 6), tail: true });
+    cat.onDone = () => { if (Math.abs(cursor.x - cat.x) < 160 && Math.abs(cursor.y - cat.y) < 160) { cat.set('swat', { dur: 1 }); } else cat.idle('sit', 2); };
+  }
+
   function decide() {
     if (!cat) return;
     const gm = layout && layout.gameMode;
@@ -154,33 +213,42 @@
     if (userIdle > 300) return goRest('sleep');
     if (userIdle > 120) return goRest('loaf');
     const cur = cat.platform() || world.floor;
+    const high = cur.kind !== 'floor';
+    const perches = world.perches();
     const opts = [];
     const add = (w, f) => { if (w > 0) opts.push([w, f]); };
-    add(3 * m, () => { // herumlaufen
+    add(2.2 * m, () => { // herumlaufen
       const p = cur; const lo = p.kind === 'floor' ? 40 : p.x1 + 20, hi = p.kind === 'floor' ? world.W - 40 : p.x2 - 20;
       cat.goTo(p.id, rnd(lo, hi), () => cat.idle(pick(['sit', 'sit', 'groom', 'loaf'])));
     });
-    add(3, () => cat.idle('sit', rnd(5, 14)));
-    add(1.4, () => cat.idle('groom'));
-    add(night ? 3 : 1.2, () => cat.idle('loaf'));
+    add(2.2, () => cat.idle('sit', rnd(5, 12)));
+    add(1.2, () => cat.idle('groom'));
+    add(night ? 3 : 1, () => cat.idle('loaf'));
     add(night ? 1.5 : 0.3, () => cat.idle('sleep', rnd(40, 90)));
-    add(0.8, () => cat.idle(pick(['stretch', 'yawn'])));
-    if (SET.features.windows && world.windowPlatforms().length) {
-      add(2.2 * m, () => { const p = randomPlatform(); if (!p || !cat.goTo(p.id, rnd(p.x1 + 20, p.x2 - 20), () => cat.idle(pick(['sit', 'loaf', 'groom'])))) cat.idle('sit'); });
+    add(0.7, () => cat.idle(pick(['stretch', 'yawn'])));
+    // neue Idle-Animationen
+    add(0.6 * m, spinChase);
+    add(1.0, () => lookAround(0));
+    add(0.5, rollOver);
+    add(0.7 * m, pounceNothing);
+    add(1.0, watchCursor);
+    // Elemente auf dem Bildschirm erkunden
+    if (perches.length) {
+      add(4.5 * m, () => hopTour(1 + Math.floor(rnd(0, 4 * m))));
       const fp = fgPlat();
-      if (fp) add(1.6, () => cuddleTo(fp));
+      if (fp) add(1.2, () => cuddleTo(fp));
     }
-    if (cur.kind !== 'floor') add(1.2, () => cat.goTo('floor', rnd(60, world.W - 60), () => cat.idle('sit')));
-    if (cur.kind === 'floor') {
-      add(0.7 * m, () => { // Zoomies: einmal quer rennen
+    if (high) { add(1.8, peekOver); add(0.9, () => cat.goTo('floor', rnd(60, world.W - 60), () => cat.idle('sit'))); }
+    if (!high) {
+      add(0.6 * m, () => { // Zoomies: einmal quer rennen
         const tx = cat.x < world.W / 2 ? world.W - rnd(60, 200) : rnd(60, 200);
         cat.goTo('floor', tx, () => cat.idle('sit', 2), true);
       });
-      add(0.5 * m, () => { // über den Rand laufen und von der anderen Seite zurückkommen
+      add(0.4 * m, () => { // über den Rand laufen und von der anderen Seite zurückkommen
         const mm = 70 * cat.S / 2 + 40, left = cat.x < world.W / 2;
         cat.goTo('floor', left ? -mm - 10 : world.W + mm + 10, () => cat.goTo('floor', left ? world.W - rnd(150, 400) : rnd(150, 400), () => cat.idle('sit')));
       });
-      add(0.35 * m, edgePeek);
+      add(0.3 * m, edgePeek);
     }
     add(0.25 * m, () => { if (!props.some(p => p.type === 'fly')) spawnButterfly(); cat.idle('sit', 3); });
     // gewichtete Auswahl
@@ -188,6 +256,68 @@
     let r = Math.random() * tot;
     for (const [w, f] of opts) { r -= w; if (r <= 0) { f(); return; } }
     cat.idle('sit');
+  }
+
+  // ------------------------------------------------------------------ Plaudern (Sprechblasen)
+  const recentLines = [];
+  function chatterLine() {
+    const p = cat.platform(), h = new Date().getHours();
+    const pool = ['Miau.', 'Mrrrp?', 'Ich hab ein bisschen Hunger …', 'Streichelst du mich mal?', 'Langweilig …', 'Was machst du da?',
+      SET.name + ' war hier.', 'Hast du was zu naschen?', 'Ich pass auf deinen Bildschirm auf.', 'Gleich mache ich ein Nickerchen.',
+      'Wirf mich doch mal hoch!', 'Ich mag dich.', 'Hast du schon was getrunken?', 'Spielen wir was?', 'Prrrr …'];
+    if (p && p.kind !== 'floor') pool.push('Schöne Aussicht von hier oben!', 'Hier oben ist es gemütlich.', 'Ich bin die Königin des Bildschirms!', 'Was liest du da?');
+    if (p && p.kind === 'floor' && world.floor.taskbar) pool.push('Die Taskleiste ist warm.');
+    if (h >= 5 && h < 10) pool.push('Hast du schon gefrühstückt?', 'Guten Morgen, Sonnenschein!');
+    if (h >= 21) pool.push('Gleich ist Schlafenszeit …', 'Ich werde müde …');
+    const t = lastFg ? ((lastFg.title || '') + ' ' + (lastFg.exe || '')) : '';
+    if (/youtube|netflix|twitch|video/i.test(t)) pool.push('Ist das spannend?', 'Schauen wir noch eins?');
+    if (/spotify|music/i.test(t)) pool.push('Gute Musik!', 'Ich tanz gleich mit!');
+    if (/word|docs|excel|notion|code/i.test(t)) pool.push('Du bist aber fleißig.', 'Mach mal Pause mit mir!');
+    const fresh = pool.filter(l => !recentLines.includes(l));
+    const line = pick(fresh.length ? fresh : pool);
+    recentLines.push(line); if (recentLines.length > 8) recentLines.shift();
+    return line;
+  }
+
+  // ------------------------------------------------------------------ Taskleiste (ein- und ausblenden)
+  function onTaskbar(top) {
+    const old = world.floorY;
+    world.setTaskbar(top);
+    const nf = world.floorY;
+    if (!cat || Math.abs(nf - old) < 8) return;
+    const onFloor = cat.plat === 'floor' && !cat.isAirborne();
+    if (nf < old && onFloor) {
+      // Taskleiste schiebt die Katze hoch
+      cat.y = nf;
+      if (cd('pushup', 12)) { react('startled', { then: () => { if (Math.random() < 0.4) react('grumpy', { dur: 1.6 }); else cat.idle('sit', rnd(3, 6)); } }); say(pick(['Huch!', 'Hey, nicht schubsen!', 'Aufzug fahren!', 'Uiii!', 'Was war das?!'])); }
+    } else if (nf > old && onFloor) {
+      // Taskleiste verschwindet: herunterplumpsen
+      cat.y = old; cat.fall(true);
+      if (cd('pushdown', 12) && Math.random() < 0.6) say(pick(['Huch, weg ist sie!', 'Hoppla!', 'Wo ist der Boden hin?']));
+    }
+    for (const pr of props) if (pr.plat === 'floor' && !pr.falling) pr.y = nf;
+  }
+
+  // ------------------------------------------------------------------ Desktop-Erkennung
+  let dv = null;
+  function updateDesktopVision() {
+    if (!cat || !G.DesktopVision) return;
+    const on = SET.features.desktopVision !== false && !(layout && layout.gameMode);
+    if (!dv) dv = new G.DesktopVision({
+      onUi: l => world.setUi(l),
+      masks: () => {
+        const m = [];
+        if (cat && !cat.hidden) { const r = cat.visibleRect(); if (r) m.push({ x: r.x - 6, y: r.y - 10, w: r.w + 12, h: r.h + 14 }); }
+        if (bubble.text) { const b = bubbleEl.getBoundingClientRect(); m.push({ x: b.left, y: b.top, w: b.width, h: b.height }); }
+        for (const pr of props) m.push({ x: pr.x - 30, y: pr.y - 40, w: 60, h: 44 });
+        return m;
+      },
+      layout: () => layout,
+      limits: () => ({ minTop: world.minTop(), floor: world.floorY }),
+      catPlat: () => cat && cat.platform(),
+      paused: () => !!cat && ['air', 'jumpPrep', 'fall', 'climb', 'held', 'hang', 'land'].includes(cat.state)
+    });
+    if (on) dv.start(); else { dv.stop(); world.setUi([]); }
   }
 
   function goRest(kind) {
@@ -211,12 +341,12 @@
       cat.hidden = true; cat.set('offscreen', { dur: rnd(1.5, 3) });
       cat.onDone = () => {
         cat.hidden = false; cat.plat = null;
-        cat.x = right ? world.W : 0; cat.y = rnd(world.H * 0.35, world.H * 0.75);
+        cat.x = right ? world.W : 0; cat.y = rnd(world.floorY * 0.35, world.floorY * 0.75);
         cat.dir = right ? -1 : 1;
         cat.set('peek', { dur: rnd(3, 5) });
         cat.onDone = () => {
           cat.hidden = true; cat.set('offscreen', { dur: 1.2 });
-          cat.onDone = () => { cat.hidden = false; cat.plat = 'floor'; cat.y = world.H; cat.x = right ? world.W + 50 : -50; cat.goTo('floor', right ? world.W - rnd(150, 400) : rnd(150, 400), () => cat.idle('sit')); };
+          cat.onDone = () => { cat.hidden = false; cat.plat = 'floor'; cat.y = world.floorY; cat.x = right ? world.W + 50 : -50; cat.goTo('floor', right ? world.W - rnd(150, 400) : rnd(150, 400), () => cat.idle('sit')); };
         };
       };
     });
@@ -309,7 +439,8 @@
       if (!vision) vision = new G.Vision({ onHud: l => world.setHud(l), onEvent: gameEvent, catRect: () => cat._lastRect });
       vision.start();
     } else if (vision) vision.stop();
-    if (!cat.isAirborne()) { cat.plat = 'floor'; cat.y = world.H; cat.set('decide'); }
+    if (!cat.isAirborne()) { cat.plat = 'floor'; cat.y = world.floorY; cat.set('decide'); }
+    updateDesktopVision();
   }
   function gameEvent(ev) {
     if (!cat) return;
@@ -322,7 +453,7 @@
   // ------------------------------------------------------------------ Spielzeug & Props
   function spawnButterfly() {
     const fromLeft = Math.random() < 0.5;
-    props.push({ type: 'fly', x: fromLeft ? -20 : world.W + 20, y: world.H - rnd(140, 320), dir: fromLeft ? 1 : -1, t: 0, base: 0 });
+    props.push({ type: 'fly', x: fromLeft ? -20 : world.W + 20, y: world.floorY - rnd(140, 320), dir: fromLeft ? 1 : -1, t: 0, base: 0 });
   }
   function feed() {
     const p = cat.platform() || world.floor;
@@ -379,7 +510,7 @@
       } else if (p.type === 'fish' || p.type === 'parcel') {
         if (p.falling) {
           const y0 = p.y; p.vy += 1600 * dt; p.y += p.vy * dt;
-          const s = world.crossed(p.x, y0, p.y) || (p.y >= world.H ? world.floor : null);
+          const s = world.crossed(p.x, y0, p.y) || (p.y >= world.floorY ? world.floor : null);
           if (s) { p.y = s.y; p.falling = false; p.plat = s.id; if (G.Sound) G.Sound.play('land'); onPropLanded(p); }
         } else {
           const pl = world.get(p.plat); if (pl) p.y = pl.y; else { p.falling = true; p.vy = 0; }
@@ -393,7 +524,7 @@
         p.vx *= Math.pow(0.55, dt);
         p.rot += p.vx * dt * 0.08;
         if (p.x < 10) { p.x = 10; p.vx = Math.abs(p.vx) * 0.6; } if (p.x > world.W - 10) { p.x = world.W - 10; p.vx = -Math.abs(p.vx) * 0.6; }
-        const s = p.vy >= 0 ? (world.crossed(p.x, y0 - 1, p.y) || (p.y >= world.H ? world.floor : null)) : null;
+        const s = p.vy >= 0 ? (world.crossed(p.x, y0 - 1, p.y) || (p.y >= world.floorY ? world.floor : null)) : null;
         if (s) { p.y = s.y; p.vy = Math.abs(p.vy) > 160 ? -p.vy * 0.35 : 0; p.plat = s.id; }
         p.idle += dt;
         if (p.idle > 90) props.splice(i, 1);
@@ -615,7 +746,7 @@
     world.setLayout(l);
     if (cat) {
       cat.x = clamp(cat.x, 20, world.W - 20);
-      if (cat.plat === 'floor') cat.y = world.H;
+      if (cat.plat === 'floor') cat.y = world.floorY;
       if (!!l.gameMode !== !!wasGame) setGameMode(!!l.gameMode);
     }
   }
@@ -628,6 +759,7 @@
       cat.skin = SET.skin; cat.look = SET.look; cat.S = +SET.size || 1.5;
     }
     world.rebuild();   // Mindesthöhe der Fenster hängt von der Katzengröße ab
+    updateDesktopVision();
     if (vision && !SET.features.vision) vision.stop();
   }
 
@@ -635,11 +767,12 @@
     if (!cat) return;
     const cmd = c.cmd;
     if (cmd === 'come') {
-      const s = world.surfaceBelow(clamp(cursor.x, 20, world.W - 20), cursor.y > 0 ? cursor.y : world.H - 10);
+      const s = world.surfaceBelow(clamp(cursor.x, 20, world.W - 20), cursor.y > 0 ? cursor.y : world.floorY - 10);
       cat.hidden = false; escaping = null;
       if (cat.isAirborne() && cat.state !== 'climb') return;
       if (!cat.goTo(s.id, clamp(cursor.x, s.x1 + 20, s.x2 - 20), () => react('purr', { dur: 2.5 }), true)) cat.goTo('floor', clamp(cursor.x, 30, world.W - 30), () => react('purr'), true);
     }
+    if (cmd === 'say' && c.text) say(String(c.text).slice(0, 80), 4000, true);
     if (cmd === 'feed') feed();
     if (cmd === 'treat') treat(cursor.x > 0 ? clamp(cursor.x, 30, world.W - 30) : null);
     if (cmd === 'yarn') yarn();
@@ -655,7 +788,7 @@
   }
 
   // ------------------------------------------------------------------ Hauptschleife
-  let last = performance.now(), coverT = 0, hiddenT = 0, laserT = 0, lastKey = '', hoverT = 0;
+  let last = performance.now(), coverT = 0, hiddenT = 0, laserT = 0, lastKey = '', hoverT = 0, chatT = 25;
   function loop(now) {
     requestAnimationFrame(loop);
     const dt = clamp((now - last) / 1000, 0, 0.05); last = now;
@@ -697,10 +830,16 @@
       if (!escaping && !cat.isBusy() && !cat.held) { const w = coveringWindow(); if (w) startEscape(w); }
     }
     // immer sichtbar: Wachhund
-    if (cat.hidden) { hiddenT += dt; if (hiddenT > 12) { cat.hidden = false; cat.plat = 'floor'; cat.y = world.H; cat.x = clamp(cat.x, 60, world.W - 60); cat.set('decide'); } } else hiddenT = 0;
+    if (cat.hidden) { hiddenT += dt; if (hiddenT > 12) { cat.hidden = false; cat.plat = 'floor'; cat.y = world.floorY; cat.x = clamp(cat.x, 60, world.W - 60); cat.set('decide'); } } else hiddenT = 0;
     if (!cat.hidden && !cat.isMoving() && (cat.x < -40 || cat.x > world.W + 40)) { cat.x = clamp(cat.x, 60, world.W - 60); }
-    if (cat.y > world.H + 80) { cat.y = world.H; cat.plat = 'floor'; cat.set('decide'); }
+    if (cat.y > world.floorY + 80) { cat.y = world.floorY; cat.plat = 'floor'; cat.set('decide'); }
 
+    // ab und zu etwas sagen
+    chatT -= dt;
+    if (chatT <= 0) {
+      chatT = rnd(40, 110) / Math.max(0.6, actMul());
+      if (SET.bubbles && !bubble.text && !(layout && layout.gameMode) && !cat.isBusy() && !cat.hidden && userIdle < 120) say(chatterLine(), 3800);
+    }
     hoverT -= dt;
     if (hoverT <= 0) { hoverT = 0.1; if (!dragging && !grabbedYarn) setInteractive(!!down || cat.hit(cursor.x, cursor.y) || !!propAt(cursor.x, cursor.y)); }
 
@@ -763,6 +902,7 @@
     api.on('layout', onLayout);
     api.on('settings', applySettings);
     api.on('command', onCommand);
+    api.on('taskbar', d => onTaskbar(d ? d.top : null));
     try { const l = await api.invoke('layout-get'); if (l && !layout) onLayout(l); } catch (_) {}
     await loadSprites();
     try { const s = await api.invoke('settings-get'); if (s) applySettings(s); } catch (_) {}
@@ -770,7 +910,10 @@
     G.CAT = cat;
     applySettings(SET);
     if (layout && layout.gameMode) setGameMode(true);
-    cat.x = world.W * rnd(0.25, 0.75); cat.y = world.H; cat.plat = 'floor';
+    try { const tb = await api.invoke('taskbar-get'); if (tb != null) onTaskbar(tb); } catch (_) {}
+    cat.onGrabTop = () => { emit('excl', 1); say(pick(['Hilfe, so hoch!', 'Ich halt mich fest!', 'Huiii!', 'Nicht loslassen!'])); };
+    updateDesktopVision();
+    cat.x = world.W * rnd(0.25, 0.75); cat.y = world.floorY; cat.plat = 'floor';
     // Begrüßung: kommt vom Rand hereinspaziert
     cat.x = -60; cat.goTo('floor', rnd(180, Math.min(600, world.W - 100)), () => { react('purr', { dur: 2 }); say(greeting(), 3500); });
     window.addEventListener('online', () => { if (cat) { emit('spark', 2); say('Wieder online!'); } });
@@ -799,6 +942,6 @@
   }
 
   // für Tests
-  G.App = { world, props, fx, react, say, onWindows, onLayout, onCommand, onInput, onCursor, gameEvent, onIdle, onSys, onClip, onCpu, startEscape, bubble, placeBubble, applySettings, get cat() { return cat; } };
+  G.App = { world, props, fx, react, say, onTaskbar, chatterLine, hopTour, peekOver, spinChase, get dv() { return dv; }, onWindows, onLayout, onCommand, onInput, onCursor, gameEvent, onIdle, onSys, onClip, onCpu, startEscape, bubble, placeBubble, applySettings, get cat() { return cat; } };
   start();
 })(window);

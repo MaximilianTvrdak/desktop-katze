@@ -6,7 +6,7 @@
    - Tray-Menü, Einstellungsfenster, Autostart
    ========================================================================= */
 'use strict';
-const { app, BrowserWindow, screen, ipcMain, Tray, Menu, nativeImage, powerMonitor, Notification,
+const { app, BrowserWindow, screen, ipcMain, Tray, Menu, nativeImage, powerMonitor, Notification, net,
   clipboard, shell, desktopCapturer, session, globalShortcut, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -30,7 +30,7 @@ const DEFAULTS = {
   size: 1.5,               // Größe (1 = klein, 1.5 = mittel, 2 = groß, 3 = riesig)
   activity: 'normal',      // ruhig | normal | verspielt
   look: { hat: 'auto', face: 'keine', neck: 'keins' },
-  bubbles: false,
+  bubbles: true,
   sounds: false,
   features: {
     windows: true,         // auf Fenster springen
@@ -40,11 +40,13 @@ const DEFAULTS = {
     downloads: true,
     clipboard: true,
     breaks: true,          // Pausen-Erinnerung
-    hideFullscreen: false  // bei Vollbild ausblenden statt zuschauen
+    hideFullscreen: false, // bei Vollbild ausblenden statt zuschauen
+    desktopVision: true    // Bildschirm erkunden: auf Elementen sitzen und springen
   },
   autostart: true,
   displayId: null,
-  firstRun: true
+  firstRun: true,
+  settingsVersion: 2
 };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 let settings = loadSettings();
@@ -58,8 +60,12 @@ function deepMerge(base, add) {
   return out;
 }
 function loadSettings() {
-  try { return deepMerge(DEFAULTS, JSON.parse(fs.readFileSync(settingsFile(), 'utf8'))); }
+  let s;
+  try { s = deepMerge(DEFAULTS, JSON.parse(fs.readFileSync(settingsFile(), 'utf8'))); }
   catch (_) { return deepMerge(DEFAULTS, {}); }
+  // Umstellung von Version 1: Sprechblasen jetzt standardmäßig an
+  if (!s.settingsVersion || s.settingsVersion < 2) { s.bubbles = true; s.features.desktopVision = true; s.settingsVersion = 2; }
+  return s;
 }
 let saveTimer = null;
 function saveSettings() {
@@ -245,6 +251,7 @@ function startSensors() {
   startClipboardWatch();
   startDownloadWatch();
   startWindowTracker();
+  startTaskbarTracker();
   startInputHooks();
   screen.on('display-metrics-changed', onDisplaysChanged);
   screen.on('display-added', onDisplaysChanged);
@@ -340,6 +347,7 @@ function loadWin32() {
       GetWindowLongPtrW: user32.func('intptr_t __stdcall GetWindowLongPtrW(intptr_t hwnd, int idx)'),
       GetWindowThreadProcessId: user32.func('uint32_t __stdcall GetWindowThreadProcessId(intptr_t hwnd, _Out_ uint32_t *pid)'),
       GetClipboardSequenceNumber: user32.func('uint32_t __stdcall GetClipboardSequenceNumber()'),
+      FindWindowW: user32.func('intptr_t __stdcall FindWindowW(str16 cls, str16 name)'),
       OpenProcess: kernel32.func('intptr_t __stdcall OpenProcess(uint32_t access, int inherit, uint32_t pid)'),
       CloseHandle: kernel32.func('int __stdcall CloseHandle(intptr_t h)'),
       QueryFullProcessImageNameW: kernel32.func('int __stdcall QueryFullProcessImageNameW(intptr_t h, uint32_t flags, void *buf, _Inout_ uint32_t *size)'),
@@ -446,6 +454,37 @@ function startWindowTracker() {
   });
 }
 
+// ---- Taskleiste (auch automatisch ausgeblendete): Oberkante, auf der die Katze sitzt
+let lastTaskbar = undefined;
+function startTaskbarTracker() {
+  if (!win32 && !DEMO) return;
+  let demoClock = 0;
+  every(100, () => {
+    if (!overlay || overlay.isDestroyed() || !currentDisplay) return;
+    const d = currentDisplay, ob = overlay.getBounds();
+    let top = null;   // null = keine sichtbare Taskleiste unten
+    if (win32) {
+      const h = win32.FindWindowW('Shell_TrayWnd', null);
+      if (h) {
+        const r = {};
+        if (win32.GetWindowRect(h, r)) {
+          const dip = screen.screenToDipRect(null, { x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top });
+          const db = d.bounds;
+          const onThis = dip.x < db.x + db.width && dip.x + dip.width > db.x;
+          const bottomBar = dip.width > db.width * 0.5 && dip.y > db.y + db.height * 0.5;
+          if (onThis && bottomBar && dip.y < db.y + db.height - 6) top = Math.round(dip.y - ob.y);
+        }
+      }
+    } else {
+      // Demo: Taskleiste fährt alle 8 s für 3 s aus
+      demoClock += 0.1;
+      if ((demoClock % 8) > 5) top = ob.height - 48;
+    }
+    if (top !== null && top >= ob.height - 1) top = null;   // liegt unterhalb des Overlays (normale Taskleiste)
+    if (top !== lastTaskbar) { lastTaskbar = top; send('taskbar', { top }); }
+  });
+}
+
 // Simulierte Fenster für den Test unter Linux (--demo)
 let demoT = 0;
 function demoWindows() {
@@ -502,6 +541,53 @@ function startInputHooks() {
   }
 }
 
+// ------------------------------------------------------------------ Automatische Updates
+// Sucht auf GitHub nach einer neueren Version, lädt sie, prüft die Prüfsumme und
+// installiert sie still. Der Installer ersetzt die alte Version und löscht sich danach selbst.
+const crypto = require('crypto');
+const UPDATE_BASE = process.env.KATZE_UPDATE_URL || 'https://raw.githubusercontent.com/MaximilianTvrdak/desktop-katze/main/download/';
+let updateState = 'idle';
+function newer(a, b) {
+  const pa = String(a).split('.').map(n => parseInt(n, 10) || 0), pb = String(b).split('.').map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) { if ((pa[i] || 0) > (pb[i] || 0)) return true; if ((pa[i] || 0) < (pb[i] || 0)) return false; }
+  return false;
+}
+async function checkForUpdate(manual) {
+  if (updateState === 'downloading' || updateState === 'installing') return 'Update läuft bereits …';
+  try {
+    updateState = 'checking';
+    const res = await net.fetch(UPDATE_BASE + 'version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) { updateState = 'idle'; return 'Keine Update-Infos erreichbar (Repository privat oder offline).'; }
+    const info = await res.json();
+    if (!info || !info.version || !newer(info.version, app.getVersion())) { updateState = 'idle'; return `Du hast die neueste Version (${app.getVersion()}).`; }
+    updateState = 'downloading';
+    send('command', { cmd: 'say', text: 'Ich hole mir ein Update …' });
+    const bin = await net.fetch(UPDATE_BASE + (info.file || 'Desktop-Katze-Setup.exe'), { cache: 'no-store' });
+    if (!bin.ok) throw new Error('Download fehlgeschlagen (' + bin.status + ')');
+    const buf = Buffer.from(await bin.arrayBuffer());
+    const sha = crypto.createHash('sha256').update(buf).digest('hex');
+    if ((info.size && buf.length !== info.size) || (info.sha256 && sha !== info.sha256)) throw new Error('Prüfsumme stimmt nicht');
+    const file = path.join(app.getPath('temp'), 'Desktop-Katze-Update.exe');
+    fs.writeFileSync(file, buf);
+    if (!IS_WIN || !app.isPackaged) { updateState = 'idle'; return `Update ${info.version} geladen (Test, nicht installiert).`; }
+    updateState = 'installing';
+    // Still installieren; der Installer beendet die laufende Katze und startet die neue Version
+    require('child_process').spawn(file, ['/S', '/UPDATE'], { detached: true, stdio: 'ignore' }).unref();
+    setTimeout(() => { app.isQuitting = true; app.quit(); }, 1500);
+    return `Update auf ${info.version} wird installiert …`;
+  } catch (e) {
+    updateState = 'idle';
+    return 'Update fehlgeschlagen: ' + (e && e.message);
+  }
+}
+function startUpdater() {
+  // Reste eines früheren Updates aufräumen
+  try { const f = path.join(app.getPath('temp'), 'Desktop-Katze-Update.exe'); if (fs.existsSync(f)) fs.unlinkSync(f); } catch (_) {}
+  if (!app.isPackaged && !process.env.KATZE_UPDATE_URL) return;
+  setTimeout(() => checkForUpdate(false), 45 * 1000);
+  every(6 * 60 * 60 * 1000, () => checkForUpdate(false));
+}
+
 // ------------------------------------------------------------------ IPC
 ipcMain.on('interactive', (_e, on) => setInteractive(!!on));
 ipcMain.on('menu', () => popupMenu());
@@ -510,6 +596,9 @@ ipcMain.on('show-item', (_e, p) => { if (typeof p === 'string' && fs.existsSync(
 ipcMain.on('quit', () => { app.isQuitting = true; app.quit(); });
 ipcMain.handle('settings-get', () => settings);
 ipcMain.handle('layout-get', () => layoutPayload());
+ipcMain.handle('app-version', () => app.getVersion());
+ipcMain.handle('check-update', () => checkForUpdate(true));
+ipcMain.handle('taskbar-get', () => (lastTaskbar === undefined ? null : lastTaskbar));
 ipcMain.handle('settings-set', (_e, patch) => {
   const before = JSON.stringify(settings.features);
   settings = deepMerge(settings, patch || {});
@@ -542,6 +631,7 @@ app.whenReady().then(() => {
   createTray();
   startSensors();
   applyAutostart();
+  startUpdater();
   try {
     globalShortcut.register('Control+Alt+K', () => send('command', { cmd: 'come' }));
     globalShortcut.register('Control+Alt+H', toggleHidden);

@@ -8,7 +8,9 @@
       this.layout = null;
       this.windows = [];       // aus dem Hauptprozess
       this.fg = null;
-      this.hud = [];           // aus der Bildschirm-Erkennung
+      this.hud = [];           // aus der Bildschirm-Erkennung (Spiel)
+      this.ui = [];            // erkannte Bildschirm-Elemente (Desktop)
+      this.taskbarTop = null;  // Oberkante einer eingeblendeten Taskleiste
       this.platforms = [];
       this.byId = new Map();
       this.floor = { id: 'floor', x1: -1e6, x2: 1e6, y: this.H, kind: 'floor' };
@@ -25,18 +27,22 @@
       this.rebuild();
     }
     setHud(list) { this.hud = list || []; this.rebuild(); }
+    setUi(list) { this.ui = list || []; this.rebuild(); }
+    setTaskbar(top) { this.taskbarTop = (top == null ? null : top); this.rebuild(); }
+    get floorY() { return this.taskbarTop != null ? Math.min(this.H, this.taskbarTop) : this.H; }
 
     rebuild() {
       const L = this.layout, W = this.W, H = this.H;
       const ox = L ? L.bounds.x : 0, oy = L ? L.bounds.y : 0;
       const plats = [];
-      this.floor = { id: 'floor', x1: -1e6, x2: 1e6, y: H, kind: 'floor' };
+      this.floor = { id: 'floor', x1: -1e6, x2: 1e6, y: this.floorY, kind: 'floor', taskbar: this.taskbarTop != null };
       plats.push(this.floor);
       const gm = L && L.gameMode;
       if (!gm && G.SETTINGS && G.SETTINGS.features.windows) {
         // Fenster in Overlay-Koordinaten, z: 0 = ganz oben
         const wins = this.windows.map(w => ({ id: w.id, z: w.z, x: w.x - ox, y: w.y - oy, w: w.w, h: w.h, max: w.max, fg: w.fg }))
-          .filter(w => !w.max && w.y > this.minTop() && w.y < H - 60 && w.w >= 160 && w.x < W && w.x + w.w > 0);
+          
+          .filter(w => !w.max && w.y > this.minTop() && w.y < this.floorY - 60 && w.w >= 160 && w.x < W && w.x + w.w > 0);
         const all = this.windows.map(w => ({ z: w.z, x: w.x - ox, y: w.y - oy, w: w.w, h: w.h }));
         for (const w of wins) {
           // sichtbare Abschnitte der Oberkante (verdeckt durch Fenster darüber?)
@@ -51,6 +57,8 @@
         }
       }
       for (const h of this.hud) plats.push(Object.assign({ kind: 'hud' }, h));
+      // Desktop-Elemente: nur wenn kein Spiel läuft und sie nicht unter der Taskleiste liegen
+      if (!gm) for (const u of this.ui) if (u.y < this.floorY - 30 && u.y > this.minTop()) plats.push(Object.assign({ kind: 'ui' }, u));
       for (const e of this.extra || []) plats.push(e);
       this.platforms = plats;
       this.byId = new Map(plats.map(p => [p.id, p]));
@@ -87,6 +95,9 @@
     }
 
     windowPlatforms() { return this.platforms.filter(p => p.kind === 'window'); }
+    uiPlatforms() { return this.platforms.filter(p => p.kind === 'ui'); }
+    // alles, worauf man springen kann (ausser Boden)
+    perches() { return this.platforms.filter(p => p.kind === 'window' || p.kind === 'ui' || p.kind === 'hud'); }
     hudPlatforms() { return this.platforms.filter(p => p.kind === 'hud'); }
     fgPlatform() { return this.platforms.find(p => p.kind === 'window' && p.fg) || null; }
   }

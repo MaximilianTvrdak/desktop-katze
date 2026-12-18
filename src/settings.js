@@ -5,7 +5,7 @@
   const api = window.katze || {   // Vorschau ohne Electron
     _s: null,
     invoke(ch, d) {
-      if (ch === 'settings-get') return Promise.resolve(this._s || (this._s = { skin: 'ginger', name: 'Mimi', size: 1.5, activity: 'normal', look: { hat: 'auto', face: 'keine', neck: 'keins' }, bubbles: false, sounds: false, autostart: true, features: { windows: true, game: true, vision: true, input: true, downloads: true, clipboard: true, breaks: true, hideFullscreen: false } }));
+      if (ch === 'settings-get') return Promise.resolve(this._s || (this._s = { skin: 'ginger', name: 'Mimi', size: 1.5, activity: 'normal', look: { hat: 'auto', face: 'keine', neck: 'keins' }, bubbles: true, sounds: false, autostart: true, features: { desktopVision: true, windows: true, game: true, vision: true, input: true, downloads: true, clipboard: true, breaks: true, hideFullscreen: false } }));
       if (ch === 'settings-set') { this._s = deepMerge(this._s, d); return Promise.resolve(this._s); }
       if (ch === 'displays') return Promise.resolve([{ id: 1, label: 'Bildschirm 1 (1920×1080)', primary: true }]);
       return Promise.resolve(null);
@@ -75,6 +75,7 @@
   const NECK_ITEMS = [['keins', 'Nichts'], ...Object.entries(A.NECKS).map(([k, v]) => [k, v.name])];
 
   const OPTS = [
+    ['desktopVision', 'Bildschirm erkunden', 'Erkennt Kästen, Bilder und Leisten auf dem Bildschirm und springt zwischen ihnen herum (nur lokal).'],
     ['windows', 'Fenster erkunden', 'Springt auf Fenster, klettert an Kanten hoch, lugt hinter Fenstern hervor.'],
     ['input', 'Tastatur & Maus', 'Merkt, wenn du tippst oder klickst. Es werden nie Texte gespeichert.'],
     ['downloads', 'Downloads bringen', 'Neue Downloads kommen als Paket, Klick öffnet den Ordner.'],
@@ -184,6 +185,8 @@
     const a = window.CAT_ANCHORS.sit; lg.drawImage(img('ginger', 'sit'), a.top[0] - 11, a.top[1] - 4, 22, 20, 0, 0, 20, 18);
     render();
     api.on('settings', s => { S = s; render(); });
+    try { const v = await api.invoke('app-version'); if (v) $('#ver').textContent = 'Version ' + v; } catch (_) {}
+    $('#upd').onclick = async () => { $('#updmsg').textContent = 'Suche …'; try { $('#updmsg').textContent = await api.invoke('check-update'); } catch (e) { $('#updmsg').textContent = 'Nicht möglich.'; } };
     requestAnimationFrame(tick);
     document.body.dataset.ready = '1';
   })();

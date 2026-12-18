@@ -15,7 +15,7 @@
       this.sprites = sprites;         // {skin -> {pose -> {img, alpha, meta}}}
       this.skin = 'ginger';
       this.S = 2;                     // CSS-Pixel pro Sprite-Pixel
-      this.x = world.W * 0.3; this.y = world.H; this.dir = 1;
+      this.x = world.W * 0.3; this.y = world.floorY; this.dir = 1;
       this.plat = 'floor';
       this.vx = 0; this.vy = 0;
       this.state = 'sit'; this.st = 0; this.d = {};
@@ -76,7 +76,8 @@
         const nearX = clamp(clamp(tx, target.x1, target.x2), cur.x1 + 10, cur.x2 - 10);
         const landX = clamp(nearX, target.x1 + 18, target.x2 - 18);
         const gap = Math.abs(landX - nearX);
-        const maxRise = 330 * this.S / 2 + 120;
+        // große Sprünge erlaubt (bis 3/4 der Bildschirmhöhe), damit sie auch hohe Elemente erreicht
+        const maxRise = Math.max(330 * this.S / 2 + 120, this.world.H * 0.75);
         if (rise <= maxRise && gap <= 420) {
           let takeoff = nearX;
           if (rise > 20 && gap < 40) {
@@ -121,6 +122,7 @@
       }
       if (s.t === 'walk' || s.t === 'run') {
         if (Math.abs(s.x - this.x) < 3) return this.nextStep();
+        if (s.t === 'walk' && Math.abs(s.x - this.x) > 450) s.t = 'run';   // weite Strecken rennen
         this.dir = s.x > this.x ? 1 : -1;
         this.set(s.t, { tx: s.x });
       } else if (s.t === 'jump') {
@@ -150,7 +152,7 @@
       const T = Math.max(0.15, tUp + tDown);
       this.vx = dx / T; this.vy = vy0;
       this.plat = null;
-      this.set('air', { target: target.id, T, lx: x1 });
+      this.set('air', { target: target.id, T, lx: x1, x0, y0, vx: this.vx, vy0 });
       if (G.Sound) G.Sound.play('jump');
     }
 
@@ -196,7 +198,20 @@
         case 'land': if (this.st > 0.32) { this.set('stand0'); this.nextStep(); } break;
         case 'climb': this.updClimb(dt); break;
         case 'held': break;
-        case 'hang': if (this.st > (this.d.dur || 0.8)) this.fall(true); break;
+        case 'hang':
+          if (this.st > (this.d.dur || 0.8)) {
+            // Anker wechselt von "oben" (Pfoten) zu "Füße", dann loslassen
+            const sk = this.sprites[this.skin] || this.sprites.ginger;
+            const hm = sk && sk.hang ? sk.hang.meta.h : 80;
+            if (this.d.top) this.y = this.y + hm * this.S * 0.9;
+            this.vx = 0; this.vy = 60;
+            this.fall(true);
+          } else if (this.d.top) this.x += Math.sin(this.st * 5) * 0.3;   // leicht baumeln
+          break;
+        case 'spin':                       // Schwanzjagd: im Kreis drehen
+          if (Math.floor(this.st / 0.14) % 2 !== this.d.k) { this.d.k = Math.floor(this.st / 0.14) % 2; this.dir = -this.dir; }
+          if (this.st >= this.d.dur) this.finishActivity();
+          break;
         default:
           if (this.d.dur && this.st >= this.d.dur) this.finishActivity();
       }
@@ -205,6 +220,14 @@
       this.nextBlink -= dt;
       if (this.nextBlink <= 0) { this.blinkT = 0.16; this.nextBlink = rnd(2.2, 6); }
     }
+    grabTop() {
+      this.plan = []; this.after = null; this.onDone = null;
+      this.plat = null; this.vx = 0; this.vy = 0;
+      this.y = 2;                          // Pfoten an der Oberkante (Anker "oben")
+      this.set('hang', { dur: 1.4 + Math.random() * 1.2, top: true });
+      if (this.onGrabTop) this.onGrabTop();
+    }
+
     isAirborne() { return this.state === 'air' || this.state === 'fall' || this.state === 'held' || this.state === 'climb' || this.state === 'hang'; }
 
     finishActivity() {
@@ -234,8 +257,10 @@
 
     updAir(dt) {
       const y0 = this.y;
-      this.vy += GRAV * dt;
-      this.x += this.vx * dt; this.y += this.vy * dt;
+      // exakte Flugbahn (unabhängig von der Bildrate): Position aus der Flugzeit berechnen
+      const t = this.st, d = this.d;
+      if (d.y0 != null) { this.vy = d.vy0 + GRAV * t; this.x = d.x0 + d.vx * t; this.y = d.y0 + d.vy0 * t + 0.5 * GRAV * t * t; }
+      else { this.vy += GRAV * dt; this.x += this.vx * dt; this.y += this.vy * dt; }
       if (this.vy > 0) {
         const tgt = this.world.get(this.d.target);
         // Zielplattform erreicht?
@@ -243,7 +268,7 @@
         const c = this.world.crossed(this.x, y0, this.y);
         if (c && (this.st > 0.12)) return this.land(c);
       }
-      if (this.y > this.world.H + 200) { this.y = this.world.H; this.land(this.world.floor); }
+      if (this.y > this.world.floorY + 200) { this.y = this.world.floorY; this.land(this.world.floor); }
     }
 
     updFall(dt) {
@@ -252,9 +277,11 @@
       this.vx *= Math.pow(0.4, dt);
       this.x += this.vx * dt; this.y += this.vy * dt;
       this.x = clamp(this.x, 10, this.world.W - 10);
+      // nach oben geworfen: an der oberen Bildschirmkante festkrallen
+      if (this.vy < 0 && this.y - this.h * 0.9 < 2) { this.grabTop(); return; }
       const c = this.world.crossed(this.x, y0, this.y);
       if (c && this.vy > 0) return this.land(c, true);
-      if (this.y >= this.world.H) { this.y = this.world.H; this.land(this.world.floor, true); }
+      if (this.y >= this.world.floorY) { this.y = this.world.floorY; this.land(this.world.floor, true); }
     }
 
     land(p, fromFall) {
@@ -294,7 +321,7 @@
     holdAt(x, y) { this.x = x; this.y = y; }
     drop(vx, vy) {
       this.held = false;
-      this.vx = clamp(vx, -900, 900); this.vy = clamp(vy, -900, 600);
+      this.vx = clamp(vx, -1600, 1600); this.vy = clamp(vy, -2400, 900);
       // Anker wechselt von "oben" (Nacken) auf "Füße"
       const sk = this.sprites[this.skin] || this.sprites.ginger;
       const dm = sk && sk.dangle ? sk.dangle.meta.h : 60;
@@ -317,6 +344,7 @@
         case 'climb': pose = 'climb_' + (Math.floor(t * 5) % 2); break;
         case 'held': pose = 'dangle'; break;
         case 'hang': pose = 'hang'; break;
+        case 'spin': pose = 'run_' + (Math.floor(t * 14) % 6); break;
         case 'sit': {
           const c = (t % 9);
           pose = this.d.purr ? 'sit_purr' : blink ? 'sit_blink' : (this.d.tail !== false && c > 6.2 && c < 7.0) ? 'sit_tail' : 'sit';

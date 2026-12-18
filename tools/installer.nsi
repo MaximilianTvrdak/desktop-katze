@@ -1,6 +1,7 @@
 ; Desktop-Katze – Windows-Installer (NSIS, ohne Adminrechte)
 Unicode true
 !include "MUI2.nsh"
+!include "LogicLib.nsh"
 !define APPNAME "Desktop-Katze"
 !define EXE "Desktop-Katze.exe"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\DesktopKatze"
@@ -57,6 +58,16 @@ Section "Installieren"
   WriteRegDWORD HKCU "${UNKEY}" "NoRepair" 1
   WriteRegDWORD HKCU "${UNKEY}" "EstimatedSize" ${SIZEKB}
 SectionEnd
+
+; Nach erfolgreicher Installation:
+;  - bei automatischem Update (still): neue Katze direkt starten
+;  - die heruntergeladene Setup-Datei löscht sich selbst, damit keine alten Versionen herumliegen
+Function .onInstSuccess
+  ${If} ${Silent}
+    Exec '"$INSTDIR\${EXE}"'
+  ${EndIf}
+  ExecShell "open" "$SYSDIR\cmd.exe" '/c ping -n 6 127.0.0.1 >nul & del /f /q "$EXEPATH"' SW_HIDE
+FunctionEnd
 
 Section "Uninstall"
   nsExec::Exec 'taskkill /F /IM "${EXE}"'
