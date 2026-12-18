@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data:; img-src 'self' data:; font-src 'self' data:">
+<title>Desktop-Katze – Einstellungen</title>
+<style>
+@font-face { font-family: Pix; src: url(../assets/fonts/pixelify.woff2) format('woff2'); }
+:root {
+  --bg: #14161f; --panel: #1d2130; --panel2: #252a3c; --line: #33394f; --text: #eef1fa; --muted: #9aa3bd;
+  --accent: #ff9f43; --accent2: #ffc56b; --good: #5fd68a; --r: 14px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; user-select: none; }
+.app { display: grid; grid-template-columns: 330px 1fr; height: 100%; }
+/* Linke Spalte: Vorschau */
+.side { background: radial-gradient(120% 70% at 50% 0%, #2c3552 0%, #171a26 70%); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 22px 20px; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 10px; font-family: Pix; font-size: 24px; letter-spacing: .5px; }
+.brand small { display: block; font: 12px "Segoe UI", sans-serif; color: var(--muted); letter-spacing: 0; }
+.stage { position: relative; height: 230px; border-radius: 18px; overflow: hidden; background: linear-gradient(180deg, #4a7bd1 0%, #8fb6ee 70%, #b7d1f5 100%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 10px 30px rgba(0,0,0,.35); }
+.stage::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 30px; background: rgba(20,24,36,.82); backdrop-filter: blur(6px); border-top: 1px solid rgba(255,255,255,.12); }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; z-index: 1; }
+.name-row { display: flex; gap: 8px; }
+input[type=text], select { width: 100%; background: var(--panel2); border: 1px solid var(--line); color: var(--text); padding: 10px 12px; border-radius: 10px; font: inherit; outline: none; }
+input[type=text]:focus, select:focus { border-color: var(--accent); }
+.btn { background: var(--panel2); color: var(--text); border: 1px solid var(--line); padding: 9px 14px; border-radius: 10px; cursor: pointer; font: inherit; transition: .15s; white-space: nowrap; }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: linear-gradient(180deg, var(--accent2), var(--accent)); color: #2a1606; border: 0; font-weight: 600; }
+.quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hint { color: var(--muted); font-size: 12.5px; }
+/* Rechte Seite */
+.main { display: flex; flex-direction: column; min-width: 0; }
+.tabs { display: flex; gap: 4px; padding: 16px 24px 0; border-bottom: 1px solid var(--line); }
+.tab { padding: 10px 16px; border-radius: 10px 10px 0 0; color: var(--muted); cursor: pointer; font-weight: 600; border: 1px solid transparent; border-bottom: 0; }
+.tab.on { color: var(--text); background: var(--panel); border-color: var(--line); margin-bottom: -1px; }
+.pages { flex: 1; overflow: auto; padding: 22px 24px 30px; background: var(--panel); }
+.page { display: none; } .page.on { display: block; }
+h3 { font-family: Pix; font-weight: 400; font-size: 19px; margin: 4px 0 12px; color: var(--accent2); letter-spacing: .3px; }
+h3 + .hint { margin: -8px 0 12px; }
+.section { margin-bottom: 26px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+.tile { background: var(--panel2); border: 2px solid transparent; border-radius: var(--r); padding: 8px 6px 8px; cursor: pointer; text-align: center; transition: .15s; position: relative; }
+.tile:hover { border-color: #4b5373; transform: translateY(-1px); }
+.tile.on { border-color: var(--accent); background: #2f2a2a; box-shadow: 0 0 0 3px rgba(255,159,67,.18); }
+.tile canvas { display: block; margin: 0 auto 4px; image-rendering: pixelated; }
+.tile span { font-size: 12.5px; color: var(--muted); } .tile.on span { color: var(--text); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { background: var(--panel2); border: 2px solid transparent; border-radius: 12px; padding: 6px 10px 6px 6px; cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.chip canvas { image-rendering: pixelated; background: #313750; border-radius: 8px; }
+.chip.on { border-color: var(--accent); color: var(--text); }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opt { display: flex; gap: 12px; align-items: flex-start; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; cursor: pointer; }
+.opt b { display: block; font-weight: 600; margin-bottom: 2px; }
+.opt small { color: var(--muted); font-size: 12.5px; }
+.sw { flex: 0 0 auto; width: 40px; height: 22px; border-radius: 22px; background: #3a4058; position: relative; margin-top: 2px; transition: .2s; }
+.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #c8cede; transition: .2s; }
+.opt.on .sw { background: var(--good); } .opt.on .sw::after { left: 21px; background: #fff; }
+.seg { display: inline-flex; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 4px; gap: 4px; }
+.seg button { background: none; border: 0; color: var(--muted); padding: 8px 14px; border-radius: 9px; cursor: pointer; font: inherit; }
+.seg button.on { background: var(--accent); color: #2a1606; font-weight: 600; }
+.row2 { display: flex; gap: 22px; flex-wrap: wrap; align-items: center; }
+.card { background: var(--panel2); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+.test { display: flex; gap: 8px; flex-wrap: wrap; }
+kbd { background: #313750; border: 1px solid #454c68; border-bottom-width: 2px; border-radius: 6px; padding: 1px 6px; font: 12px Consolas, monospace; }
+ul.list { margin: 6px 0 0; padding-left: 18px; color: var(--muted); } ul.list li { margin: 3px 0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><canvas id="logo" width="20" height="18" style="width:40px;height:36px;image-rendering:pixelated"></canvas><div>Desktop-Katze<small>Dein Pixel-Haustier</small></div></div>
+    <div class="stage"><canvas id="stage"></canvas></div>
+    <div>
+      <div class="hint" style="margin-bottom:6px">Name</div>
+      <div class="name-row"><input id="name" type="text" maxlength="18" placeholder="Mimi"></div>
+    </div>
+    <div class="quick">
+      <button class="btn" data-cmd="come">Herkommen</button>
+      <button class="btn" data-cmd="feed">Füttern</button>
+      <button class="btn" data-cmd="yarn">Wollknäuel</button>
+      <button class="btn" data-cmd="laser">Laserpointer</button>
+    </div>
+    <div class="hint" style="margin-top:auto">Tipp: <kbd>Strg</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd> ruft die Katze, <kbd>Strg</kbd>+<kbd>Alt</kbd>+<kbd>H</kbd> blendet sie aus. Rechtsklick auf die Katze öffnet das Menü.</div>
+  </aside>
+  <main class="main">
+    <nav class="tabs">
+      <div class="tab on" data-p="look">Aussehen</div>
+      <div class="tab" data-p="behave">Verhalten</div>
+      <div class="tab" data-p="game">Spiele</div>
+      <div class="tab" data-p="about">Info</div>
+    </nav>
+    <div class="pages">
+      <section class="page on" id="p-look">
+        <div class="section"><h3>Fell</h3><div class="grid" id="skins"></div></div>
+        <div class="section"><h3>Kopf</h3><div class="chips" id="hats"></div></div>
+        <div class="section"><h3>Gesicht</h3><div class="chips" id="faces"></div></div>
+        <div class="section"><h3>Hals</h3><div class="chips" id="necks"></div></div>
+        <div class="section"><h3>Größe</h3><div class="seg" id="size"><button data-v="1">Klein</button><button data-v="1.5">Mittel</button><button data-v="2">Groß</button><button data-v="3">Riesig</button></div></div>
+      </section>
+      <section class="page" id="p-behave">
+        <div class="section"><h3>Temperament</h3>
+          <div class="seg" id="activity"><button data-v="ruhig">Ruhig</button><button data-v="normal">Normal</button><button data-v="verspielt">Verspielt</button></div>
+        </div>
+        <div class="section"><h3>Reaktionen</h3><div class="opts" id="opts"></div></div>
+        <div class="section"><h3>Bildschirm</h3><select id="display"></select></div>
+      </section>
+      <section class="page" id="p-game">
+        <div class="section"><h3>Spiel-Modus</h3>
+          <div class="hint">Wenn ein Spiel im Vollbild läuft (z. B. Fortnite), setzt sich die Katze auf die Bedienelemente, springt mit, wenn du die Waffe wechselst (1–5), und reagiert auf Kills, Tode und Siege. Alles läuft nur auf deinem PC, nichts wird gespeichert oder verschickt.</div>
+          <div class="opts" id="gameopts" style="margin-top:12px"></div>
+        </div>
+        <div class="section"><h3>Ausprobieren</h3>
+          <div class="test"><button class="btn" data-test="kill">Kill</button><button class="btn" data-test="death">Tod</button><button class="btn" data-test="victory">Sieg</button><button class="btn" data-test="download">Download</button><button class="btn" data-test="screenshot">Screenshot</button></div>
+        </div>
+        <div class="section card">
+          <b>Damit die Katze im Spiel sichtbar ist</b>
+          <ul class="list"><li>Stell im Spiel den Anzeigemodus auf <b>„Fenster-Vollbild“</b> bzw. „Randloses Fenster“.</li><li>Im echten Vollbild-Modus kann Windows nichts über dem Spiel anzeigen.</li></ul>
+        </div>
+      </section>
+      <section class="page" id="p-about">
+        <div class="section"><h3>Was die Katze alles kann</h3>
+          <ul class="list">
+            <li>Läuft auf der Taskleiste, springt auf Fenster und klettert an Fensterkanten hoch</li>
+            <li>Schiebst du ein Fenster über sie, lugt sie vorbei und klettert drauf</li>
+            <li>Fährt auf Fenstern mit, fällt herunter, wenn du ein Fenster schnell wegziehst</li>
+            <li>Streicheln (Maus über die Katze bewegen), hochheben und werfen, Rechtsklick-Menü</li>
+            <li>Schaut bei Videos zu, kuschelt sich zu deinem aktiven Fenster, jagt die Maus</li>
+            <li>Schläft ein, wenn du Pause machst, und freut sich, wenn du zurückkommst</li>
+            <li>Bringt deine Downloads als Paket, posiert bei Screenshots, erinnert an Pausen</li>
+            <li>Spiele: sitzt auf der Waffenleiste, jubelt bei Kills, ärgert sich bei Toden</li>
+          </ul>
+        </div>
+        <div class="section hint">Version 1.0 · Pixel-Art-Katzen nach deiner Vorlage</div>
+      </section>
+    </div>
+  </main>
+</div>
+<script src="../assets/cats/manifest.js"></script>
+<script src="../assets/cats/anchors.js"></script>
+<script src="accessories.js"></script>
+<script src="settings.js"></script>
+</body>
+</html>

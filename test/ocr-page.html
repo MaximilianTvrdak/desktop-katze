@@ -1,0 +1,34 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#000">
+<canvas id="c" width="900" height="260"></canvas>
+<script src="../node_modules/tesseract.js/dist/tesseract.min.js"></script>
+<script src="../src/vision.js"></script>
+<script>
+(async()=>{
+  const out=[];
+  try{
+  window.SETTINGS={features:{vision:true}};
+  const v=new Vision({onEvent:e=>out.push('EVENT:'+e)});
+  const w=await v.ensureWorker();
+  if(!w){ console.log('RESULT '+JSON.stringify({error:'kein worker'})); return; }
+  const c=document.getElementById('c'), x=c.getContext('2d');
+  for(const [txt,col] of [['ELIMINATED','#ffffff'],['ELIMINATED BY Xx_Pro_xX','#ffffff'],['#1 VICTORY ROYALE','#ffd83a'],['DU HAST PLATZ 12 BELEGT','#ffffff']]){
+    // unruhiger Spielhintergrund
+    for(let i=0;i<300;i++){x.fillStyle=`hsl(${Math.random()*360},40%,${20+Math.random()*30}%)`;x.fillRect(Math.random()*900,Math.random()*260,40,40);}
+    x.font='bold 64px Impact, sans-serif'; x.fillStyle=col; x.strokeStyle='#000'; x.lineWidth=6; x.textAlign='center';
+    x.strokeText(txt,450,150); x.fillText(txt,450,150);
+    // wie im Spiel: Bereich auswerten über regionCanvas-Logik (ganzes Bild)
+    v.video={videoWidth:900,videoHeight:260,readyState:4}; 
+    const vc=document.createElement('video');
+    v.bctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true}); v.big=v.bctx.canvas;
+    // regionCanvas zeichnet aus v.video – hier direkt aus dem Canvas
+    v.video=c; c.videoWidth=900; c.videoHeight=260;
+    const {canvas,fill}=v.regionCanvas(0,0,1,1);
+    const r=await w.recognize(canvas);
+    const t=(r.data.text||'').toUpperCase().replace(/[^A-Z0-9ÄÖÜ#! ]+/g,' ').replace(/\s+/g,' ');
+    v.lastEvent={}; v.classify(t);
+    out.push(txt+' -> "'+t.trim()+'" fill='+fill.toFixed(3));
+  }
+  }catch(e){ out.push('FEHLER '+e.message); }
+  console.log('RESULT '+JSON.stringify(out));
+})();
+</script></body></html>

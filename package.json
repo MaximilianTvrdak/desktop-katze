@@ -1,0 +1,104 @@
+{
+  "name": "desktop-katze",
+  "version": "1.0.0",
+  "description": "Eine Pixel-Katze, die auf deinem Desktop lebt",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/check-accessories.js && node test/overlay-test.js && node test/regression-test.js && node test/soak-test.js 60",
+    "dist": "bash tools/build-win.sh"
+  },
+  "keywords": [],
+  "author": "Desktop-Katze",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "resedit": "^3.1.1"
+  },
+  "dependencies": {
+    "koffi": "^3.5.1",
+    "tesseract.js": "^7.0.0",
+    "uiohook-napi": "^1.5.5"
+  },
+  "productName": "Desktop-Katze",
+  "build": {
+    "appId": "de.desktopkatze.app",
+    "productName": "Desktop-Katze",
+    "copyright": "",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "asar": false,
+    "npmRebuild": false,
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json",
+      "src/**/*",
+      "assets/**/*",
+      "build/icon.png",
+      "build/tray.png",
+      "build/tray@2x.png",
+      "node_modules/**/*",
+      "!node_modules/@koromix/**",
+      "!node_modules/koffi/vendor/**",
+      "!node_modules/koffi/doc/**",
+      "!node_modules/uiohook-napi/prebuilds/linux-*/**",
+      "!node_modules/uiohook-napi/prebuilds/darwin-*/**",
+      "!node_modules/uiohook-napi/prebuilds/win32-arm64/**",
+      "!node_modules/uiohook-napi/src/**",
+      "!node_modules/uiohook-napi/libuiohook/**",
+      "!**/*.map",
+      "!assets/cats/manifest.json",
+      "!node_modules/tesseract.js-core/tesseract-core.js",
+      "!node_modules/tesseract.js-core/tesseract-core.wasm",
+      "!node_modules/tesseract.js-core/tesseract-core.wasm.js",
+      "!node_modules/tesseract.js-core/tesseract-core-simd.js",
+      "!node_modules/tesseract.js-core/tesseract-core-simd.wasm",
+      "!node_modules/tesseract.js-core/tesseract-core-simd.wasm.js",
+      "!node_modules/tesseract.js-core/tesseract-core-relaxedsimd.js",
+      "!node_modules/tesseract.js-core/tesseract-core-relaxedsimd.wasm",
+      "!node_modules/tesseract.js-core/tesseract-core-relaxedsimd.wasm.js",
+      "!node_modules/koffi/src/koffi/src/**/*.{cc,hh,inc,def,S,asm}"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/koffi",
+        "to": "koffi"
+      }
+    ],
+    "afterPack": "tools/afterPack.js",
+    "win": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false,
+      "executableName": "Desktop-Katze",
+      "artifactName": "Desktop-Katze-${version}-portabel.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Desktop-Katze",
+      "runAfterFinish": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "artifactName": "Desktop-Katze-Setup-${version}.${ext}",
+      "deleteAppDataOnUninstall": false
+    },
+    "electronLanguages": [
+      "de",
+      "en-US"
+    ]
+  }
+}

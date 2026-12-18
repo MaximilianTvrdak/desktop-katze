@@ -1,0 +1,22 @@
+<!doctype html><html><body style="margin:0"><canvas id="g" width="1600" height="900"></canvas>
+<script src="../src/vision.js"></script>
+<script>
+window.SETTINGS={features:{vision:true}};
+const c=document.getElementById('g'), x=c.getContext('2d'); let t=0;
+function frame(){ t++;
+  // bewegte Spielwelt (Kamera schwenkt)
+  for(let gy=0;gy<900;gy+=30)for(let gx=0;gx<1600;gx+=30){const v=Math.sin((gx+t*37)*0.013)*Math.cos((gy+t*11)*0.017)+Math.sin((gx*0.7-t*23)*0.02); x.fillStyle=`hsl(${100+v*40},45%,${35+v*15}%)`; x.fillRect(gx,gy,30,30);}
+  // feste HUD-Elemente: Waffenleiste unten rechts (5 Felder), Lebensbalken unten links
+  for(let k=0;k<5;k++){ x.fillStyle='#1d2433'; x.fillRect(1010+k*102,770,90,90); x.fillStyle='#e8eef8'; x.fillRect(1010+k*102,770,90,4); x.fillStyle=['#e0b030','#6ad0ff','#c070ff','#60e080','#ff7060'][k]; x.fillRect(1030+k*102,795,50,40);} 
+  x.fillStyle='#2a2f3f'; x.fillRect(60,800,420,40); x.fillStyle='#5be06a'; x.fillRect(64,804,300,32);
+}
+(async()=>{
+  const found=[];
+  const v=new Vision({onHud:l=>found.push(l), catRect:()=>null});
+  v.video=c; c.videoWidth=1600; c.videoHeight=900; c.readyState=4;
+  v.small=document.createElement('canvas'); v.small.width=192; v.small.height=108; v.sctx=v.small.getContext('2d',{willReadFrequently:true});
+  for(let i=0;i<70;i++){ frame(); v.tick(); }
+  const last=found[found.length-1]||[];
+  document.title='DONE'; window.RES=last;
+})();
+</script></body></html>

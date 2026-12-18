@@ -1,0 +1,50 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Pix;src:url(../assets/fonts/pixelify.woff2)}
+body{margin:0;background:#1c2c48;font-family:Pix,sans-serif;color:#fff}
+h1{margin:0;padding:26px 30px 6px;font-size:34px} h2{margin:18px 30px 8px;font-size:24px;color:#ffd27a}
+.row{display:flex;flex-wrap:wrap;gap:14px;padding:0 30px}
+.card{background:#2f4a78;border-radius:14px;padding:10px 12px 8px;text-align:center;box-shadow:0 3px 0 #18243c}
+.card canvas{display:block;margin:0 auto;image-rendering:pixelated}
+.card span{display:block;font-size:15px;margin-top:4px;color:#dbe6ff}
+</style></head><body>
+<h1>Accessoires</h1>
+<h2>Einzeln</h2><div class="row" id="solo"></div>
+<h2>An der Katze</h2><div class="row" id="on"></div>
+<h2>In Bewegung (passt sich jeder Pose an)</h2><div class="row" id="moves"></div>
+<script src="../assets/cats/manifest.js"></script><script src="../assets/cats/anchors.js"></script><script src="../src/accessories.js"></script>
+<script>
+const A=Accessories;
+const items=[];
+for(const k in A.HATS) items.push({k:'hat',v:k,name:A.HATS[k].name});
+for(const k in A.FACES) items.push({k:'face',v:k,name:A.FACES[k].name});
+for(const k in A.NECKS) items.push({k:'neck',v:k,name:A.NECKS[k].name});
+items.push({k:'phones',v:'kopfhoerer',name:'Kopfhörer'}); items.push({k:'phones',v:'headset',name:'Gaming-Headset'});
+function load(skin,pose){return new Promise(r=>{const i=new Image();i.onload=()=>{const m=CAT_MANIFEST.skins[skin].poses[pose];r({img:i,meta:m});};i.src=CAT_MANIFEST.skins[skin].poses[pose].src;});}
+function lookFor(it){const l={hat:'keins',face:'keine',neck:'keins'}; if(it.k==='phones') l.phones=it.v==='kopfhoerer'?'kopfhoerer':'headset'; else l[it.k]=it.v; return l;}
+function card(parent,cv,label,sc){const d=document.createElement('div');d.className='card';const c=document.createElement('canvas');c.width=cv.width*sc;c.height=cv.height*sc;const x=c.getContext('2d');x.imageSmoothingEnabled=false;x.drawImage(cv,0,0,c.width,c.height);d.appendChild(c);const s=document.createElement('span');s.textContent=label;d.appendChild(s);parent.appendChild(d);}
+(async()=>{
+ const sit=await load('ginger','sit');
+ // Einzeln: auf leerem Kopf-Anker zeichnen (ohne Katze)
+ for(const it of items){
+   const blank=document.createElement('canvas'); blank.width=sit.meta.w; blank.height=sit.meta.h;
+   const f=A.compose({img:blank,meta:sit.meta},'sit','blank_'+it.v,lookFor(it));
+   const cv=f.img; // zuschneiden auf Inhalt
+   const x=cv.getContext('2d'); const d=x.getImageData(0,0,cv.width,cv.height).data; let x0=1e9,y0=1e9,x1=-1,y1=-1;
+   for(let y=0;y<cv.height;y++)for(let xx=0;xx<cv.width;xx++) if(d[(y*cv.width+xx)*4+3]){x0=Math.min(x0,xx);x1=Math.max(x1,xx);y0=Math.min(y0,y);y1=Math.max(y1,y);}
+   const out=document.createElement('canvas'); out.width=x1-x0+5; out.height=y1-y0+5; out.getContext('2d').drawImage(cv,x0-2,y0-2,out.width,out.height,0,0,out.width,out.height);
+   const box=document.createElement('canvas'); box.width=26; box.height=18; const bx=box.getContext('2d'); bx.drawImage(out,Math.round((26-out.width)/2),Math.round((18-out.height)/2));
+   card(document.getElementById('solo'),box,it.name,5);
+ }
+ const skins=['ginger','tuxedo','fluffy','midnight','calico','adventurer','siamese','tortie'];
+ let i=0;
+ for(const it of items){
+   const sk=skins[i++%skins.length]; const fr=await load(sk,'sit');
+   const f=A.compose(fr,'sit',sk,lookFor(it));
+   card(document.getElementById('on'),f.img,it.name,3);
+ }
+ const combos=[['walk_2','ginger',{hat:'weihnacht',neck:'rot'}],['run_2','tuxedo',{hat:'keins',neck:'fliege',face:'sonne'}],['jump_fly','fluffy',{hat:'krone',neck:'rosa'}],['loaf','midnight',{hat:'zauberer',neck:'keins'}],['cheer_0','ginger',{hat:'party',neck:'halstuch'}],['sleep_0','adventurer',{hat:'beanie',neck:'keins'}],['swat','calico',{hat:'kranz',neck:'gruen'}],['hiss','tuxedo',{hat:'cap',neck:'keins'}]];
+ for(const [p,sk,l] of combos){const fr=await load(sk,p); const f=A.compose(fr,p,sk,Object.assign({face:'keine'},l)); card(document.getElementById('moves'),f.img,'',3);}
+ document.body.dataset.ready='1';
+})();
+</script></body></html>

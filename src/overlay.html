@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; connect-src 'self' data: blob:">
+<title>Desktop-Katze</title>
+<style>
+@font-face { font-family: Pix; src: url(../assets/fonts/pixelify.woff2) format('woff2'); }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; user-select: none; }
+#stage { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+#bubble { position: fixed; left: 0; top: 0; pointer-events: none; font-family: Pix, "Segoe UI", sans-serif; font-size: 16px; color: #2a1a10;
+  background: #fff8ec; border: 3px solid #2a1a14; border-radius: 4px; padding: 5px 11px 6px; box-shadow: 3px 3px 0 rgba(0,0,0,.25);
+  white-space: nowrap; opacity: 0; transform: translateY(6px) scale(.96); transition: opacity .18s, transform .18s; z-index: 5; }
+#bubble.show { opacity: 1; transform: none; }
+#bubble::after { content: ""; position: absolute; left: var(--tail, 22px); bottom: -11px; border-left: 8px solid transparent; border-right: 8px solid transparent; border-top: 9px solid #2a1a14; }
+#bubble.notail::after { display: none; }
+#flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .35s; }
+#flash.on { opacity: .55; transition: none; }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="bubble"></div>
+<div id="flash"></div>
+<script src="../assets/cats/manifest.js"></script>
+<script src="../assets/cats/anchors.js"></script>
+<script src="../node_modules/tesseract.js/dist/tesseract.min.js"></script>
+<script src="accessories.js"></script>
+<script src="fx.js"></script>
+<script src="sound.js"></script>
+<script src="world.js"></script>
+<script src="cat.js"></script>
+<script src="vision.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

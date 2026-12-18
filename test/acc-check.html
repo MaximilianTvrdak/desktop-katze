@@ -1,0 +1,10 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#2f4a78;font:12px sans-serif;color:#fff}.g{display:flex;flex-wrap:wrap;gap:6px;padding:8px}.c{background:#3e5f94;padding:4px;text-align:center}canvas{image-rendering:pixelated;display:block}</style></head><body><div class="g" id="g"></div>
+<script src="../assets/cats/manifest.js"></script><script src="../assets/cats/anchors.js"></script><script src="../src/accessories.js"></script>
+<script>
+const q=new URLSearchParams(location.search); const skin=q.get('skin')||'ginger'; const look=JSON.parse(q.get('look')||'{"neck":"schal"}'); const sc=+(q.get('s')||4);
+const poses=(q.get('poses')||Object.keys(CAT_ANCHORS).join(',')).split(',');
+(async()=>{ for(const p of poses){ const m=CAT_MANIFEST.skins[skin].poses[p]; const i=new Image(); await new Promise(r=>{i.onload=r;i.src=m.src;});
+ const f=Accessories.compose({img:i,meta:m},p,skin,Object.assign({hat:'keins',face:'keine',neck:'keins'},look))||{img:i,meta:m};
+ const d=document.createElement('div');d.className='c'; const c=document.createElement('canvas'); c.width=f.meta.w*sc;c.height=f.meta.h*sc; const x=c.getContext('2d');x.imageSmoothingEnabled=false;x.drawImage(f.img,0,0,c.width,c.height); d.appendChild(c); d.appendChild(document.createTextNode(p)); document.getElementById('g').appendChild(d);}
+ document.body.dataset.ready='1';})();
+</script></body></html>
