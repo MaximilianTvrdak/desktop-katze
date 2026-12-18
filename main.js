@@ -18,6 +18,8 @@ const DEMO = process.argv.includes('--demo');   // Testmodus: simulierte Fenster
 const STARTED_BY_AUTOSTART = process.argv.includes('--autostart');
 
 app.setAppUserModelId('de.desktopkatze.app');
+// Keine Hintergrund-Verbindungen des Chromium-Unterbaus (Komponenten-Updates)
+app.commandLine.appendSwitch('disable-component-update');
 const GOT_LOCK = app.requestSingleInstanceLock();
 if (!GOT_LOCK) app.exit(0);
 

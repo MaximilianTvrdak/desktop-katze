@@ -8,7 +8,7 @@ need(path.join(root, 'Desktop-Katze.exe'));
 need(path.join(root, 'resources', 'koffi', 'win32_x64', 'koffi.node'), 'koffi.node (Fenster-Erkennung)');
 need(path.join(app, 'node_modules', 'uiohook-napi', 'prebuilds', 'win32-x64'), 'uiohook Windows-Binary (Tastatur/Maus)');
 for (const f of ['main.js', 'preload.js', 'build/icon.png', 'build/tray.png', 'assets/cats/manifest.js', 'assets/cats/anchors.js', 'assets/tessdata/eng.traineddata', 'assets/tessdata/deu.traineddata', 'assets/fonts/pixelify.woff2',
-  'node_modules/tesseract.js/dist/worker.min.js', 'node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js', 'node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js', 'node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js']) need(path.join(app, f));
+  'node_modules/tesseract.js/dist/worker.min.js', 'node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js']) need(path.join(app, f));
 // alle Skripte/Schriften, die die HTML-Seiten laden
 for (const page of ['src/overlay.html', 'src/settings.html']) {
   const html = fs.readFileSync(path.join(app, page), 'utf8');

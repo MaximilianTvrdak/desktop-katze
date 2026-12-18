@@ -61,7 +61,11 @@
       "!node_modules/tesseract.js-core/tesseract-core-relaxedsimd.js",
       "!node_modules/tesseract.js-core/tesseract-core-relaxedsimd.wasm",
       "!node_modules/tesseract.js-core/tesseract-core-relaxedsimd.wasm.js",
-      "!node_modules/koffi/src/koffi/src/**/*.{cc,hh,inc,def,S,asm}"
+      "!node_modules/koffi/src/koffi/src/**/*.{cc,hh,inc,def,S,asm}",
+      "!node_modules/tesseract.js-core/*.wasm",
+      "!node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js",
+      "!node_modules/tesseract.js-core/tesseract-core-*lstm.js",
+      "!node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js"
     ],
     "extraResources": [
       {

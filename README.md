@@ -6,14 +6,12 @@ Eine kleine Pixel-Katze, die auf deinem Windows-Desktop lebt. Sie läuft über d
 
 ## ⬇️ Herunterladen & installieren (Windows 10/11)
 
-1. **[Desktop-Katze herunterladen](../../releases/latest/download/Desktop-Katze-Setup.exe)**
+1. **[Desktop-Katze herunterladen](../../raw/main/download/Desktop-Katze-Setup.exe)** (105 MB)
 2. Die heruntergeladene Datei **Desktop-Katze-Setup.exe** doppelklicken.
    Fragt der Browser, ob du die Datei behalten willst, klicke auf **„Behalten“**.
 3. Erscheint **„Der Computer wurde durch Windows geschützt“**, klicke auf **„Weitere Informationen“** und dann auf **„Trotzdem ausführen“**.
    Das erscheint bei jeder App ohne kostenpflichtiges Zertifikat.
 4. Auf **Installieren** klicken. Fertig: Die Katze spaziert auf den Bildschirm und startet ab jetzt automatisch mit Windows.
-
-Ohne Installation: [portable Version (ZIP)](../../releases/latest/download/Desktop-Katze-portabel.zip) entpacken und `Desktop-Katze.exe` starten.
 
 ## 🐱 Bedienung
 
@@ -41,6 +39,6 @@ Alles läuft nur auf deinem PC. Die App sendet nichts ins Internet, speichert ke
 
 - Start im Entwicklungsmodus: `npm install` und dann `npm start`
 - Tests: `npm test`
-- Windows-Build (unter Linux, braucht NSIS): `npm run dist` erzeugt `dist/Desktop-Katze-Setup-*.exe` und die ZIP
+- Windows-Build (unter Linux, braucht NSIS): `npm run dist` erzeugt `dist/Desktop-Katze-Setup-*.exe` und die ZIP; den Installer danach nach `download/Desktop-Katze-Setup.exe` kopieren
 - Neue Katzen-Sprite-Sheets: siehe `NANO-BANANA-PROMPTS.md`, Import mit `python3 tools/import_sheet.py <bild> <skin>`, danach `python3 tools/build_manifest.py`
 </details>

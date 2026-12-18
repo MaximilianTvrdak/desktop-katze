@@ -3,6 +3,8 @@ const fs = require('fs');
 const path = require('path');
 exports.default = async function (context) {
   if (context.electronPlatformName !== 'win32') return;
+  // Nicht benötigte Grafik-Komponente (nur für WebGPU) entfernen -> kleinerer Installer
+  for (const f of ['dxcompiler.dll', 'dxil.dll']) { try { fs.unlinkSync(path.join(context.appOutDir, f)); } catch (_) {} }
   const ResEdit = await import('resedit');
   const exe = path.join(context.appOutDir, context.packager.appInfo.productFilename + '.exe');
   const exeObj = ResEdit.NtExecutable.from(fs.readFileSync(exe));
